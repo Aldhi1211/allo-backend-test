@@ -13,6 +13,8 @@ WORKDIR /app
 # Copy Maven wrapper and pom first (layer cache for dependencies)
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
+# Normalise line endings (Windows checkouts) and make the wrapper executable
+RUN sed -i 's/\r$//' mvnw && chmod +x mvnw
 RUN ./mvnw dependency:go-offline -q
 
 # Copy source and build
