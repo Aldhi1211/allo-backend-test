@@ -1,0 +1,30 @@
+meta {
+  name: 06 Settlement summary
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/groups/{{groupId}}/settlement
+  body: none
+  auth: none
+}
+
+
+tests {
+  test("200 OK", function () { expect(res.status).to.equal(200); });
+  test("total is 155.50", function () { expect(res.body.total_expenses).to.equal(155.5); });
+  test("service charge is 1% for Aldhi1211", function () {
+    expect(res.body.service_charge_pct).to.equal(1);
+    expect(res.body.service_charge_amount).to.equal(1.56);
+  });
+  test("net balances sum to zero", function () {
+    const sum = res.body.balances.reduce((a, b) => a + Math.round(b.net * 100), 0);
+    expect(sum).to.equal(0);
+  });
+  test("at most n-1 transfers", function () { expect(res.body.transactions.length).to.be.at.most(2); });
+  test("category summary", function () {
+    expect(res.body.category_summary.food).to.equal(115.5);
+    expect(res.body.category_summary.transport).to.equal(40);
+  });
+}

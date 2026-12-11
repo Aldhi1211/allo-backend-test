@@ -1,0 +1,30 @@
+meta {
+  name: 04 Add expense - exact split
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/groups/{{groupId}}/expenses
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "description": "Snacks",
+    "amount": 25,
+    "paid_by": "Cici",
+    "category": "food",
+    "split_type": "EXACT",
+    "shares": [
+      { "participant": "Ana", "value": 10 },
+      { "participant": "Budi", "value": 15 }
+    ]
+  }
+}
+
+tests {
+  test("201 Created", function () { expect(res.status).to.equal(201); });
+  test("exact shares kept", function () { expect(res.body.shares.Budi).to.equal(15); });
+}

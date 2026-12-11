@@ -1,0 +1,33 @@
+meta {
+  name: 03 Add expense - percentage split
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/groups/{{groupId}}/expenses
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "description": "Taxi",
+    "amount": 40,
+    "paid_by": "Budi",
+    "category": "transport",
+    "split_type": "PERCENTAGE",
+    "shares": [
+      { "participant": "Ana", "value": 50 },
+      { "participant": "Cici", "value": 50 }
+    ]
+  }
+}
+
+tests {
+  test("201 Created", function () { expect(res.status).to.equal(201); });
+  test("20 each", function () {
+    expect(res.body.shares.Ana).to.equal(20);
+    expect(res.body.shares.Cici).to.equal(20);
+  });
+}

@@ -1,0 +1,32 @@
+meta {
+  name: 02 Add expense - equal split
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/groups/{{groupId}}/expenses
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "description": "Dinner",
+    "amount": 90.50,
+    "paid_by": "Ana",
+    "category": "food"
+  }
+}
+
+tests {
+  test("201 Created", function () { expect(res.status).to.equal(201); });
+  test("shares add up to amount", function () {
+    const sum = Object.values(res.body.shares).reduce((a, b) => a + b, 0);
+    expect(Math.round(sum * 100)).to.equal(9050);
+  });
+  test("remainder cent goes to first participants", function () {
+    expect(res.body.shares.Ana).to.equal(30.17);
+    expect(res.body.shares.Cici).to.equal(30.16);
+  });
+}

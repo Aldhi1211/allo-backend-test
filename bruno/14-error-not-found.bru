@@ -1,0 +1,16 @@
+meta {
+  name: 14 Error - unknown group (404)
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/api/groups/00000000-0000-0000-0000-000000000000/settlement
+  body: none
+  auth: none
+}
+
+
+tests {
+  test("404", function () { expect(res.status).to.equal(404); });
+}
