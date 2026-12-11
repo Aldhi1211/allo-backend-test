@@ -1,116 +1,116 @@
-# Allo Bank Backend Developer Take-Home Test
+# Split Bill API
 
-Welcome, and thank you for your interest in joining Allo Bank Engineering!
+Spring Boot REST API for managing shared expenses in a group and working out who owes whom.
 
-This challenge is intentionally open-ended. There is no skeleton, no guided steps, and no single correct answer. We want to see how you think, how you structure a solution, and what you consider important in production-grade code.
+- **GitHub username:** `Aldhi1211`
+- **Service charge:** `service_charge_pct = 1` (1%). Computed in code: lower-cased username → sum of code points (`97+108+100+104+105+49+50+49+49 = 711`) → `711 % 10 = 1`. The username comes from the `app.github-username` property.
 
----
+Java 17+, Spring Boot 3.4, Maven. All money is `BigDecimal` (scale 2, `HALF_UP`). Data is held in memory.
 
-## The Challenge: Split Bill API
+## Build and run
 
-Build a **Spring Boot REST API** that helps a group of people manage shared expenses and calculate who owes whom at the end.
+```bash
+./mvnw test              # unit tests
+./mvnw package           # build target/split-bill-api-1.0.0.jar
+java -jar target/split-bill-api-1.0.0.jar
+```
 
-Think of a real scenario: a group trip, a team lunch, a shared apartment. People take turns paying for things, and at the end someone needs to figure out the fairest way to settle up.
+With Docker (multi-stage build, listens on port **4110**):
 
-**Your API should, at minimum, support:**
+```bash
+docker build -t split-bill-api .
+docker run --rm -p 4110:4110 split-bill-api
+```
 
-1. Creating a bill group with a name and a list of participants
-2. Adding expenses to a group — who paid, how much, and who it was for
-3. Retrieving a settlement summary — a clear breakdown of who owes whom and how much
+JSON uses `snake_case` for both requests and responses.
 
-Everything else is up to you.
+## Endpoints
 
----
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/groups` | Create a group with participants |
+| GET | `/api/groups/{id}` | Get a group |
+| POST | `/api/groups/{id}/expenses` | Add an expense (equal / percentage / exact split) |
+| GET | `/api/groups/{id}/expenses` | List expenses (with `created_at` audit timestamp) |
+| GET | `/api/groups/{id}/settlement` | Balances, minimal transfers, category summary, service charge |
+| POST | `/api/groups/{id}/payments` | Record a payment that settles (part of) a debt |
+| GET | `/api/groups/{id}/payments` | List recorded payments |
 
-## Technical Requirements
+### Examples
 
-These are non-negotiable:
+```bash
+# 1. Create a group
+curl -s -X POST localhost:4110/api/groups -H 'Content-Type: application/json' \
+  -d '{"name":"Bali Trip","participants":["Ana","Budi","Cici"]}'
+# -> copy the "id" and export it
+export GID=<id>
+```
 
-- **Java 17+**, **Spring Boot**, **Maven**
-- **`BigDecimal`** for all monetary values — no `float` or `double`
-- **A `Dockerfile`** using a multi-stage build (see `Dockerfile.template` in this repo)
-- At least **one unit test** covering your settlement calculation logic
-- A **`README.md`** in your submission with:
-  - How to build and run your project
-  - Example `curl` commands for each endpoint
-  - Your **GitHub username** and your calculated **service charge** value (see Personalization section below)
-  - Answer to the submission question (see below)
+```bash
+# 2. Equal split between everyone (default)
+curl -s -X POST localhost:4110/api/groups/$GID/expenses -H 'Content-Type: application/json' \
+  -d '{"description":"Dinner","amount":90.50,"paid_by":"Ana","category":"food"}'
+```
 
----
+```bash
+# 3. Percentage split between some participants
+curl -s -X POST localhost:4110/api/groups/$GID/expenses -H 'Content-Type: application/json' \
+  -d '{"description":"Taxi","amount":40,"paid_by":"Budi","category":"transport","split_type":"PERCENTAGE",
+       "shares":[{"participant":"Ana","value":50},{"participant":"Cici","value":50}]}'
+```
 
-## Personalization
+```bash
+# 4. Exact amounts (must add up to the expense amount)
+curl -s -X POST localhost:4110/api/groups/$GID/expenses -H 'Content-Type: application/json' \
+  -d '{"description":"Snacks","amount":25,"paid_by":"Cici","split_type":"EXACT",
+       "shares":[{"participant":"Ana","value":10},{"participant":"Budi","value":15}]}'
+```
 
-Every settlement response must include two additional fields: `service_charge_pct` and `service_charge_amount`.
+```bash
+# 5. Settlement summary
+curl -s localhost:4110/api/groups/$GID/settlement
+```
 
-The `service_charge_pct` is unique to you and is calculated as follows:
+Example response (after steps 1-3):
 
-1. Take your GitHub username in **lowercase**
-2. Sum the Unicode (ASCII) values of all characters
-3. `service_charge_pct = (sum % 10)` — this gives a value between 0 and 9 (representing a percentage)
+```json
+{
+  "group_id": "…", "group_name": "Bali Trip",
+  "total_expenses": 130.50,
+  "service_charge_pct": 1,
+  "service_charge_amount": 1.31,
+  "settled": false,
+  "balances": [
+    {"participant": "Ana",  "paid": 90.50, "owed": 50.17, "net": 40.33},
+    {"participant": "Budi", "paid": 40.00, "owed": 30.17, "net": 9.83},
+    {"participant": "Cici", "paid": 0.00,  "owed": 50.16, "net": -50.16}
+  ],
+  "transactions": [
+    {"from": "Cici", "to": "Ana",  "amount": 40.33},
+    {"from": "Cici", "to": "Budi", "amount": 9.83}
+  ],
+  "category_summary": {"food": 90.50, "transport": 40.00}
+}
+```
 
-**Example:** GitHub username `johndoe47`
-- Unicode sum: `106+111+104+110+100+111+101+52+55` = `850`
-- `service_charge_pct = 850 % 10` = **0** (0%)
+```bash
+# 6. Record a payment (reduces outstanding balances)
+curl -s -X POST localhost:4110/api/groups/$GID/payments -H 'Content-Type: application/json' \
+  -d '{"from":"Cici","to":"Ana","amount":20}'
+```
 
-The `service_charge_amount` is this percentage applied to the total group expenses.
+Errors return `{"timestamp", "status", "error", "details": [...]}` with 400 (validation / bad split / overpayment) or 404 (unknown group).
 
-Include both fields in your settlement response. This value must be computed in code — do not hardcode it.
+## How it works
 
----
+- **Split strategies:** `EQUAL`, `PERCENTAGE` (must total 100) and `EXACT` (must total the expense). Rounding remainders are distributed one cent at a time, so shares always add up exactly to the expense.
+- **Settlement optimisation:** net balances (`paid - owed + payments sent - payments received`) are matched largest debtor to largest creditor, which settles at least one person per transfer, so n people need at most n-1 transfers.
+- **Payments:** a payment may not exceed what the payer owes overall or what the receiver is still owed.
+- **Service charge:** `service_charge_amount = total_expenses × pct / 100`, rounded to 2 decimals. It is reported alongside the settlement; it does not change the transfers.
+- **Structure:** `web` (controllers, error handling) → `service` (`GroupService` orchestration; `SplitCalculator`, `SettlementCalculator`, `ServiceChargeCalculator` are pure and unit tested) → `repository` (in-memory).
 
-## Show Your Skills
+## Submission question
 
-The minimum requirements get you through the door. What you build beyond that is how you stand out.
+**What was the hardest design decision you made while building this, and what trade-off did you accept?**
 
-Some directions to explore — pick what interests you, or invent your own:
-
-- **Multiple split strategies** — equal split, split by percentage, split by exact amount per person
-- **Settlement optimization** — minimize the total number of transactions needed to settle all debts
-- **Payment recording** — mark a debt as paid and update outstanding balances
-- **Expense categories** — tag expenses (food, transport, accommodation) and show per-category summaries
-- **Audit trail** — track when expenses and payments were added
-
-There is no bonus point checklist. We are looking at the quality of what you choose to build, not the quantity.
-
----
-
-## Submission Question
-
-In your `README.md`, answer the following in a short paragraph (3–5 sentences):
-
-> **"What was the hardest design decision you made while building this, and what trade-off did you accept?"**
-
-There is no wrong answer. We ask this because it tells us more about how you think than the code itself.
-
----
-
-## Submission Process
-
-1. **Create a private GitHub repository** for your solution
-2. **Add `allobankdev` as a collaborator** (Settings → Collaborators → Add people)
-3. **Include a `Dockerfile`** in the root of your project (see `Dockerfile.template`)
-4. **Submit via the form:** [Click Here](https://forms.gle/kFrPQZ3hf9aQ1CfB9)
-
-   The form will ask for:
-   - Your full name and contact details
-   - Your private GitHub repository URL
-   - Your GitHub username (for personalization verification)
-
-> Do not open a Pull Request to this repository. Submissions are private.
-
----
-
-## What We Look For
-
-| Area | What it signals |
-|---|---|
-| Data modeling | How you think about domain entities and relationships |
-| API design | Clarity, consistency, and REST conventions |
-| Monetary handling | Awareness of precision issues in financial systems |
-| Code structure | Separation of concerns, readability, maintainability |
-| Testing | What you consider worth testing and why |
-| Submission answer | Genuine engagement with the problem |
-
-We review every submission before the interview. The interview will include questions directly about your code — be ready to walk through it and extend it live.
-
-Good luck!
+The hardest decision was how to produce the settlement while keeping the money exact. Splitting an amount like 100.00 between three people cannot be done evenly in cents, so I allocate the shares in cents and hand the leftover cents out one by one; the shares always sum to the expense, at the cost of one person paying a cent more. For the settlement itself I chose a greedy largest-debtor/largest-creditor match: it guarantees at most n-1 transfers and is easy to reason about and test, but it is not always the absolute minimum (that is NP-hard in general). I also stored everything in memory to keep the focus on the domain logic, accepting that data is lost on restart and that I used per-group locking rather than a real database transaction.
