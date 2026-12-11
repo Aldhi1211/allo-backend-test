@@ -114,7 +114,3 @@ Errors return `{"timestamp", "status", "error", "details": [...]}` with 400 (val
 **What was the hardest design decision you made while building this, and what trade-off did you accept?**
 
 The hardest decision was how to produce the settlement while keeping the money exact. Splitting an amount like 100.00 between three people cannot be done evenly in cents, so I allocate the shares in cents and hand the leftover cents out one by one; the shares always sum to the expense, at the cost of one person paying a cent more. For the settlement itself I chose a greedy largest-debtor/largest-creditor match: it guarantees at most n-1 transfers and is easy to reason about and test, but it is not always the absolute minimum (that is NP-hard in general). I also stored everything in memory to keep the focus on the domain logic, accepting that data is lost on restart and that I used per-group locking rather than a real database transaction.
-
-## Testing with Bruno
-
-Open the `bruno/` folder as a collection in [Bruno](https://www.usebruno.com), choose the **local** environment (`http://localhost:4110`) and run the collection in order. Request 01 stores the new group id in `groupId`, which the following requests reuse. Or from the CLI: `cd bruno && npx @usebruno/cli run --env local`.
